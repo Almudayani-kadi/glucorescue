@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GlucoRescue</title>
+<meta name="claude:search" content="تطبيق جوال تجريبي لجهاز مزروع لمرضى السكري: تسجيل دخول وملف طبي للمريض، ثم مراقبة سكر حية على ساعة الجوال من محاكي فسيولوجي، مع إنذار صوتي للهبوط الشديد وجلوكاجون تلقائي واتصال محاكى بالإسعاف وشاشة للمرافق. يشبه تطبيقات المستشعرات المستمرة CGM.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="GlucoRescue">
+<meta name="theme-color" content="#4a5d78">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a shipped medical app a doctor would take seriously; calm until an alarm
+IDEA: the phone on the nightstand, paired to an implant, running a validated patient model
+PICTURE: the app itself: onboarding, then the live gauge
+COLOUR/TYPE: poster slate + teal, insulin blue, glucagon green, red lows; IBM Plex Sans Arabic
+LAYOUT: header, scrolling view, bottom tabs; framed as a phone on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b131a);--card:light-dark(#fff,#16222d);--ink:light-dark(#14202b,#e6edf3);--mute:light-dark(#5a6878,#97a7b7);--line:light-dark(#dde4ea,#26354a);--slate:#4a5d78;--teal:#0f97b5;--ins:#2a6db0;--glu:#16866b;--low:#d6333a;--high:#d96a14;--warn:#b88600;--ok:#16866b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:light-dark(#d5dde5,#04080c);color:var(--ink);font:16px/1.5 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:700px){.app{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;height:min(860px,96vh);border-radius:46px;border:12px solid #0b1117;box-shadow:0 30px 60px -25px #000b}}
+.hd{padding:calc(env(safe-area-inset-top) + 12px) 18px 8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hd h1{margin:0;font-size:21px;line-height:1.1}
+.hd small{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.hd small i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-inline-end:5px;vertical-align:middle}
+.clk{font-variant-numeric:tabular-nums;font-weight:700;font-size:17px;white-space:nowrap;margin-inline-end:92px}
+.view{flex:1;overflow-y:auto;padding:2px 16px 28px;-webkit-overflow-scrolling:touch}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;position:relative}
+.nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav button.on{color:var(--teal);font-weight:700}
+.nav .dot{position:absolute;top:8px;left:calc(50% - 16px);width:9px;height:9px;border-radius:50%;background:var(--low)}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-top:12px}
+.card h3{margin:0 0 6px;font-size:15px}
+.mute{color:var(--mute);font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.grid2 .card{margin:0}
+.k{font-size:12px;color:var(--mute)}
+.v{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.meter{height:7px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.meter i{display:block;height:100%}
+.hello{font-size:15px;color:var(--mute);margin:2px 2px 0}
+.gauge{position:relative;width:224px;height:224px;margin:2px auto 0}
+.gauge svg{position:absolute;inset:0;width:100%;height:100%}
+.gin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gv{font-size:66px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.ga{font-size:24px;font-weight:700;line-height:1.3}
+.ga span{font-size:14px;font-weight:600}
+.gu{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.pill{display:table;margin:6px auto 0;padding:3px 14px;border-radius:99px;color:#fff;font-weight:700;font-size:14px}
+.fig{position:relative;height:170px}.fig.sm{height:130px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;color:var(--mute);direction:ltr}
+.seg{display:inline-flex;background:var(--bg);border-radius:10px;padding:2px;float:inline-end}
+.seg button{min-height:30px;padding:2px 10px;font-size:12px;border:0;background:none;border-radius:8px}
+.seg button.on{background:var(--card);font-weight:700}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.acts button{font-weight:600;font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.row:first-of-type{border-top:0}
+.row b{font-variant-numeric:tabular-nums;text-align:end}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{border-top:1px solid var(--line);padding:8px 0;font-size:14px}
+.feed li:first-child{border-top:0}
+.feed time{color:var(--mute);font-variant-numeric:tabular-nums;margin-inline-end:6px;font-size:13px}
+.feed .why{display:block;color:var(--mute);font-size:13px}
+.k-crit b{color:var(--low)}.k-warn b{color:var(--warn)}.k-high b{color:var(--high)}.k-ok b{color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}td:first-child{font-weight:700}
+.src li{margin-bottom:6px;font-size:13px}.src ul{padding-inline-start:18px;margin:6px 0 0}.src a{color:var(--teal);overflow-wrap:anywhere}
+.disc{font-size:12px;color:var(--mute);text-align:center;margin:16px 0 0}
+.danger{color:var(--low);width:100%;margin-top:12px;font-weight:700}
+</style>
+<div class="app" id="app">
+<header class="hd" id="hd" hidden>
+<div><h1>GlucoRescue</h1><small><i></i>متصل بالجهاز المزروع · BLE</small></div>
+<div class="clk" id="clk">--:--</div>
+</header>
+<div class="view" id="view"></div>
+<nav class="nav" id="nav" hidden>
+<button data-tab="me" class="on"><svg viewBox="0 0 24 24"><path d="M12 3C9 7.5 6 10.5 6 14.5a6 6 0 0012 0C18 10.5 15 7.5 12 3z"/></svg>الرئيسية</button>
+<button data-tab="fam"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5M14 15c3.5-.6 7 1.3 7.5 5"/></svg>المرافق<span class="dot" id="famDot" hidden></span></button>
+<button data-tab="log"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M10 12h4"/></svg>الوكيل</button>
+<button data-tab="acc"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>حسابي</button>
+</nav>
+
+<style>
+.ob{position:absolute;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column}
+.ob[hidden]{display:none}
+.obt{padding:calc(env(safe-area-inset-top) + 14px) 20px 6px;display:flex;align-items:center;gap:10px}
+.obt button{min-height:38px;padding:4px 10px;font-size:14px;border:0;background:none;color:var(--teal);font-weight:700}
+.prog{flex:1;height:5px;background:var(--line);border-radius:3px;overflow:hidden}.prog i{display:block;height:100%;background:var(--teal);transition:width .3s}
+.obb{flex:1;overflow-y:auto;padding:8px 20px 20px}
+.obb h2{font-size:26px;line-height:1.2;margin:8px 0 4px}
+.obb>p{margin:0 0 14px;color:var(--mute)}
+.obf{padding:12px 20px calc(env(safe-area-inset-bottom) + 16px)}
+.cta{width:100%;background:var(--slate);color:#fff;border:0;font-weight:700;min-height:52px;font-size:17px}
+.fl{display:block;margin-top:14px;font-size:14px;font-weight:600}
+.fl .opt{color:var(--mute);font-weight:400}
+.in{width:100%;min-height:50px;margin-top:6px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.in.bad{border-color:var(--low)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ph{display:flex;gap:8px;margin-top:6px}.ph .in{margin:0}.ph .cc{flex:none;width:86px;text-align:center;direction:ltr}
+.ph .in:last-child{direction:ltr;text-align:start}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{min-height:42px;font-size:15px}
+.chips button.on{background:var(--slate);color:#fff;border-color:var(--slate)}
+.err{color:var(--low);font-size:13px;min-height:18px;margin-top:8px}
+.otp{direction:ltr;letter-spacing:18px;text-align:center;font-size:30px;font-weight:700}
+.tog{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+.tog input{width:24px;height:24px;accent-color:var(--teal);flex:none}
+.hero{display:flex;flex-direction:column;justify-content:center;height:100%;gap:14px;padding:20px 4px}
+.logo{width:80px;height:80px;border-radius:22px;background:var(--slate);display:grid;place-items:center}
+.logo svg{width:50px;height:50px}
+.scan{width:180px;height:180px;margin:26px auto;position:relative;display:grid;place-items:center}
+.scan span{position:absolute;inset:0;border-radius:50%;border:2px solid var(--teal);opacity:0;animation:ring 2.4s infinite}
+.scan span:nth-child(2){animation-delay:.8s}.scan span:nth-child(3){animation-delay:1.6s}
+@keyframes ring{0%{transform:scale(.3);opacity:.9}100%{transform:scale(1);opacity:0}}
+.scan b{width:74px;height:46px;border-radius:14px;background:var(--slate);color:#fff;display:grid;place-items:center;font-size:12px;z-index:1}
+.found{background:var(--card);border-radius:16px;padding:14px;border:2px solid var(--teal)}
+.sum .row{font-size:15px}
+</style>
+<div class="ob" id="ob">
+<div class="obt" id="obt"><button id="obBack">رجوع</button><div class="prog"><i id="obProg" style="width:0"></i></div></div>
+<div class="obb" id="obb"></div>
+<div class="obf" id="obf"><div class="err" id="obErr"></div><button class="cta" id="obNext">متابعة</button></div>
+</div>
+
+<style>
+.ov{position:absolute;inset:0 0 calc(61px + env(safe-area-inset-bottom)) 0;z-index:20;display:none;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 30px) 22px 20px;color:#fff;overflow-y:auto}
+.ov.show{display:flex}
+.ov h2{margin:0;font-size:26px;line-height:1.2}
+.ov .lvl{font-size:13px;font-weight:700;opacity:.85}
+.ov .big{font-size:58px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.ov .bigv{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.ov p{margin:0}
+.ov button{background:#fff;color:#14202b;border:0;font-weight:700;width:100%;min-height:52px}
+.ov button.alt{background:#ffffff1f;color:#fff;border:1px solid #fffa}
+.ov .note{font-size:14px;background:#00000038;padding:9px 11px;border-radius:12px}
+.ov .sp{flex:1}
+.ovfig{height:140px;background:#00000026;border-radius:14px;flex:none}.ovfig svg{color:#ffffffd0}
+.crit{background:var(--low);animation:pulse .9s infinite alternate}
+@keyframes pulse{to{background:#97121a}}
+.warn{background:#8a6600}.highc{background:#ad520d}.info{background:#13705a}
+.call{background:linear-gradient(#1d2b39,#070b0f);align-items:center;text-align:center}
+.call .av{width:96px;height:96px;border-radius:50%;background:#c8102e;display:grid;place-items:center;font-size:30px;font-weight:700;margin:8px auto 2px;flex:none}
+.call ul{list-style:none;padding:10px 12px;margin:0;text-align:start;background:#ffffff14;border-radius:14px;font-size:13.5px;width:100%}
+.call ul li{padding:2px 0}
+.call button.end{background:#d6333a;color:#fff;border-radius:99px;width:72px;height:72px;min-height:72px;font-size:14px;margin:0 auto;flex:none}
+.shake{animation:shake .45s infinite}
+@keyframes shake{25%{translate:-3px 0}75%{translate:3px 0}}
+.crit.shake{animation:pulse .9s infinite alternate,shake .45s infinite}
+.bn{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:10px;right:10px;z-index:30;background:light-dark(#fffffff2,#1e2c3af2);backdrop-filter:blur(10px);border-radius:18px;padding:10px 14px;box-shadow:0 10px 30px -10px #0006;transform:translateY(-150%);transition:transform .35s}
+.bn.show{transform:none}
+.bn b{display:block;font-size:14px}.bn span{font-size:13px;color:var(--mute)}.bn small{float:inline-end;color:var(--mute);font-size:11px}
+.fab{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:12px;z-index:26;min-height:34px;padding:3px 12px;border-radius:99px;font-size:12px;font-weight:700;background:var(--slate);color:#fff;border:0}
+.fab[hidden]{display:none}
+.sheet{position:absolute;inset:auto 0 0 0;z-index:35;background:var(--card);border-radius:24px 24px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);box-shadow:0 -20px 40px -20px #0008;transform:translateY(105%);transition:transform .3s;max-height:88%;overflow-y:auto}
+.sheet.show{transform:none}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .lab{font-size:13px;color:var(--mute);margin:12px 0 4px}
+</style>
+<div class="bn" id="bn"></div>
+<button class="fab" id="fab" hidden>تحكم العرض</button>
+<div class="ov" id="ov"></div>
+<div class="sheet" id="sheet">
+<h3>تحكم العرض</h3>
+<p class="mute" style="margin:0">للمقدِّمة فقط، ولا تظهر في التطبيق الحقيقي.</p>
+<div class="lab">السيناريو</div>
+<div class="chips" id="scn">
+<button data-s="normal">يوم عادي</button>
+<button data-s="hypo">هبوط ليلي من بدايته</button>
+<button data-s="hypoLate">هبوط ليلي قبل الشديد بدقائق</button>
+<button data-s="high">وجبة دون جرعة إنسولين</button>
+</div>
+<div class="lab">سرعة الوقت (×1 = ساعة الجوال الحقيقية)</div>
+<div class="chips" id="spd"><button data-sp="1">×1</button><button data-sp="5">×5</button><button data-sp="20">×20</button></div>
+<div class="lab">مهلة التدخل قبل الجلوكاجون التلقائي</div>
+<div class="chips" id="win"><button data-w="1">دقيقة</button><button data-w="2">دقيقتان</button><button data-w="5">5 دقائق</button></div>
+<div class="lab">مهلة تأكيد السلامة قبل الاتصال بالإسعاف</div>
+<div class="chips" id="conf"><button data-c="2">دقيقتان</button><button data-c="5">5 دقائق</button><button data-c="10">10 دقائق</button></div>
+<div class="lab">أخرى</div>
+<div class="chips"><button id="sleepBtn">نائمة / صاحية</button><button id="snd">الصوت</button><button id="wake">إبقاء الشاشة مضاءة</button></div>
+<button id="closeSheet" class="cta" style="margin-top:16px">إغلاق</button>
+</div>
+</div>
+
+<script>
+// UVA/Padova T1D model, ported from simglucose (T1DPatient.model), plus a calibrated glucagon term.
+function makePatient(P){
+  const p=P.p;
+  const st={x:P.x0.slice(),lastQsto:P.x0[0]+P.x0[1],lastFood:0,eating:false,lastCHO:0,planned:0,gH:0,gH2:0};
+  st.basal=p.u2ss*p.BW/6000; // U/min
+  function deriv(x,cho,insU,s){
+    const dx=new Array(13).fill(0);
+    const d=cho*1000, ins=insU*6000/p.BW;
+    const qsto=x[0]+x[1], Dbar=s.lastQsto+s.lastFood*1000;
+    dx[0]=-p.kmax*x[0]+d;
+    let kgut;
+    if(Dbar>0){const aa=5/(2*Dbar*(1-p.b)),cc=5/(2*Dbar*p.d);kgut=p.kmin+(p.kmax-p.kmin)/2*(Math.tanh(aa*(qsto-p.b*Dbar))-Math.tanh(cc*(qsto-p.d*Dbar))+2)}else kgut=p.kmax;
+    dx[1]=p.kmax*x[0]-x[1]*kgut;
+    dx[2]=kgut*x[1]-p.kabs*x[2];
+    const Rat=p.f*p.kabs*x[2]/p.BW;
+    const EGPt=p.kp1-p.kp2*x[3]-p.kp3*x[8];
+    const Et=x[3]>p.ke2?p.ke1*(x[3]-p.ke2):0;
+    // glucagon: extra hepatic glucose output proportional to plasma glucagon effect state gH2 (mg/kg/min)
+    const Gglu=s.gK*s.gH2;
+    dx[3]=Math.max(EGPt,0)+Gglu+Rat-p.Fsnc-Et-p.k1*x[3]+p.k2*x[4]; if(x[3]<0)dx[3]=0;
+    const Vmt=p.Vm0+p.Vmx*x[6],Uidt=Vmt*x[4]/(p.Km0+x[4]);
+    dx[4]=-Uidt+p.k1*x[3]-p.k2*x[4]; if(x[4]<0)dx[4]=0;
+    dx[5]=-(p.m2+p.m4)*x[5]+p.m1*x[9]+p.ka1*x[10]+p.ka2*x[11]; if(x[5]<0)dx[5]=0;
+    const It=x[5]/p.Vi;
+    dx[6]=-p.p2u*x[6]+p.p2u*(It-p.Ib);
+    dx[7]=-p.ki*(x[7]-It);
+    dx[8]=-p.ki*(x[8]-x[7]);
+    dx[9]=-(p.m1+p.m30)*x[9]+p.m2*x[5]; if(x[9]<0)dx[9]=0;
+    dx[10]=ins-(p.ka1+p.kd)*x[10]; if(x[10]<0)dx[10]=0;
+    dx[11]=p.kd*x[10]-p.ka2*x[11]; if(x[11]<0)dx[11]=0;
+    dx[12]=-p.ksc*x[12]+p.ksc*x[3]; if(x[12]<0)dx[12]=0;
+    return dx;
+  }
+  st.gK=0; // set by caller
+  // one minute step; cho in g/min, insU in U/min (constant over the minute)
+  st.step=function(choReq,insU){
+    st.planned+=choReq;let toEat=0;
+    if(st.planned>0){toEat=Math.min(5,st.planned);st.planned=Math.max(0,st.planned-toEat)}
+    if(toEat>0&&st.lastCHO<=0){st.lastQsto=st.x[0]+st.x[1];st.lastFood=0;st.eating=true}
+    if(st.eating)st.lastFood+=toEat;
+    if(toEat<=0&&st.lastCHO>0)st.eating=false;
+    st.lastCHO=toEat;
+    // RK4 with 10 substeps
+    const n=10,h=1/n;
+    for(let i=0;i<n;i++){
+      // glucagon depot -> plasma-effect (two compartments, s.c. absorption)
+      const x=st.x;
+      const k1=deriv(x,toEat,insU,st);
+      const x2=x.map((v,j)=>v+h/2*k1[j]),k2=deriv(x2,toEat,insU,st);
+      const x3=x.map((v,j)=>v+h/2*k2[j]),k3=deriv(x3,toEat,insU,st);
+      const x4=x.map((v,j)=>v+h*k3[j]),k4=deriv(x4,toEat,insU,st);
+      st.x=x.map((v,j)=>v+h/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]));
+      const ka=0.2,ke=0.06;
+      const dH=-ka*st.gH, dH2=ka*st.gH-ke*st.gH2;
+      st.gH+=h*dH; st.gH2+=h*dH2;
+    }
+  };
+  st.glucagon=function(mg){st.gH+=mg};
+  st.Gp=()=>st.x[3]/p.Vg;      // plasma glucose mg/dL
+  st.Gsub=()=>st.x[12]/p.Vg;   // subcutaneous (what a CGM sees)
+  return st;
+}
+
+
+// GlucoRescue engine: real-time UVA/Padova patient + CGM + safety agent. No DOM.
+function createEngine(P,prof,cfg,kind,nowMs){
+  const s=makePatient(P);s.gK=13;
+  const TDI=prof.tdd>0?prof.tdd:P.TDI, CF=1800/TDI;
+  const E={P,prof,cfg,kind,pt:s,CF,TDI,log:[],fam:[],readings:[],alarm:null,call:null,called:false,insPaused:false,
+    asleep:kind==='hypo',lastGlucT:-1,treatUntil:-Infinity,highN:0,highDone:false,predDone:false,pendIns:0,pendCHO:0,famNote:null,
+    subs:[],dose:0,insDelivered:0,gluDoses:5,insReservoir:240};
+  const emit=(t,d)=>{for(const f of E.subs)f(t,d)};
+  E.on=f=>E.subs.push(f);
+  let nA=0,nB=0;
+  const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  function sensor(){nA=.7*nA+gauss()*2.6;nB=.7*nB+gauss()*3.0;const g=s.Gsub();return{a:g+nA,b:g+nB}}
+  const clk=ms=>{const d=new Date(ms);return d.getHours()*60+d.getMinutes()};
+
+  // ---- build the past 24 h by running the model ----
+  const T=26*60,nowClock=clk(nowMs),ev=[];
+  for(const [mc,cho] of [[450,45],[810,70],[1170,60]])for(let j=0;j<2;j++){
+    const ago=((nowClock-mc)%1440+1440)%1440+1440*j,t=T-ago;
+    if(t<90||t>T-20)continue;
+    if(kind==='hypo'&&t>T-260)continue;
+    if(kind==='high'&&t>T-200)continue;
+    ev.push({t,cho,bol:cho/P.CR*(.9+Math.random()*.2)});
+  }
+  if(kind==='hypo')ev.push({t:T-150,cho:0,bol:P.hyBolus});
+  if(kind==='high')ev.push({t:T-55,cho:85,bol:0});
+  const raw=[];let t=0,end=T,armed=false;
+  for(;;t++){
+    let cho=0,ins=s.basal;for(const e of ev)if(e.t===t){cho+=e.cho;ins+=e.bol}
+    s.step(cho,ins);
+    if(t%5===0){const r=sensor();raw.push({t,a:r.a,b:r.b})}
+    if(kind==='hypo'){if(t>T-150)armed=true;if(armed&&t%5===0&&s.Gsub()<=(cfg.startAt||82)){end=t;break}}
+    else if(t>=T&&t%5===0){end=t;break}
+    if(t>T+400){end=t;break}
+  }
+  E.t=end;E.ms0=nowMs-end*60000;E.simMs=nowMs;
+  for(const r of raw){const ms=E.ms0+r.t*60000;if(nowMs-ms<=24*3600000)E.readings.push(mk(ms,r.a,r.b))}
+  function mk(ms,a,b){const g=(a+b)/2;return{ms,g:Math.round(Math.min(400,g)),a:Math.round(a),b:Math.round(b),low:g<40}}
+
+  E.last=()=>E.readings[E.readings.length-1];
+  E.trend=()=>{const R=E.readings,n=R.length;if(n<4)return 0;return (R[n-1].g-R[n-4].g)/15};
+  E.pred=()=>E.last().g+E.trend()*30;
+  E.addLog=(kind,msg,why)=>{E.log.unshift({ms:E.simMs,kind,msg,why:why||''});if(E.log.length>150)E.log.pop();emit('log')};
+  const famPush=(msg,k)=>{E.fam.unshift({ms:E.simMs,msg,kind:k||'warn'});emit('fam')};
+  const name=prof.name||'المريضة';
+  E.addLog('info','بدء المراقبة: '+({hypo:'سيناريو جرعة إنسولين زائدة قبل النوم',high:'سيناريو وجبة دون جرعة إنسولين',normal:'يوم عادي'}[kind]),'المريض الافتراضي '+P.name+' من محاكي UVA/Padova، الوزن '+Math.round(P.p.BW)+' كغ'+(E.asleep?'. '+name+' نائمة':''));
+
+  // ---- live ----
+  E.advance=function(target){
+    while(E.ms0+(E.t+1)*60000<=target){E.t++;E.simMs=E.ms0+E.t*60000;minute()}
+    E.simMs=target;
+    const a=E.alarm;if(a&&a.dl!=null&&E.simMs>=a.dl)timeout();
+  };
+  function minute(){
+    const ins=(E.insPaused?0:s.basal)+E.pendIns;E.insDelivered+=ins;E.insReservoir=Math.max(0,E.insReservoir-ins);E.pendIns=0;
+    const cho=E.pendCHO;E.pendCHO=0;
+    s.step(cho,ins);
+    if(E.t%5===0){const r=sensor();E.readings.push(mk(E.simMs,r.a,r.b));while(E.readings.length&&E.simMs-E.readings[0].ms>24*3600000)E.readings.shift();emit('reading');agent()}
+    if(E.lastGlucT>=0&&E.t-E.lastGlucT===15&&E.last().g<54)callEMS('القراءة ما زالت '+gt(E.last())+' بعد 15 دقيقة من الجلوكاجون');
+  }
+  const mins=n=>n===1?'دقيقة واحدة':n===2?'دقيقتين':n+' دقائق';
+  const gt=r=>r.low?'أقل من 40':String(r.g);
+  E.gt=gt;
+  function arrow(sl){const a=Math.abs(sl),up=sl>0;if(a<1)return'→';if(a<2)return up?'↗':'↘';if(a<3)return up?'↑':'↓';return up?'↑↑':'↓↓'}
+  E.arrow=arrow;
+  function setAlarm(type,mins,extra){
+    E.alarm=Object.assign({type,dl:mins>0?E.simMs+mins*60000:null,fam:['L2','PRED','GLU','CALL'].includes(type)||E.asleep},extra||{});
+    const L=E.last();
+    if(E.alarm.fam&&type!=='CALL')famPush({PRED:'تنبيه مبكر: سكر '+name+' يتجه لهبوط شديد',L1:'سكر '+name+' منخفض: '+gt(L),L2:'هبوط شديد لـ'+name+': '+gt(L),GLU:'الجهاز أعطى '+name+' جلوكاجون'}[type]||'تنبيه',type==='L2'||type==='GLU'?'crit':'warn');
+    emit('alarm');
+  }
+  function clear(){E.alarm=null;emit('alarm')}
+  E.clear=clear;
+  function agent(){
+    const L=E.last(),g=L.g,sl=E.trend(),p=E.pred(),ar=arrow(sl),treated=E.simMs<E.treatUntil;
+    const chk='المستشعران متطابقان (فرق '+Math.abs(L.a-L.b)+')';
+    const pause=g<80||p<80;
+    if(pause!==E.insPaused){E.insPaused=pause;
+      if(pause){E.addLog('warn','تعليق ضخ الإنسولين القاعدي','القراءة '+gt(L)+' '+ar+'، والمتوقع بعد 30 دقيقة '+Math.round(p)+'. '+chk);if(!E.alarm)emit('notify',['تم تعليق الإنسولين مؤقتًا','السكر '+gt(L)+' '+ar+' ويتجه للانخفاض'])}
+      else E.addLog('ok','استئناف ضخ الإنسولين القاعدي','القراءة والتوقع فوق 80')}
+    if(L.low&&!treated&&(E.lastGlucT<0||E.t-E.lastGlucT>30)){glucagon(true,'القراءة أقل من 40 (LOW). '+chk+'. لا وقت للانتظار');return}
+    if(g<54&&!treated){
+      if(!E.alarm||['L1','PRED','HIGH'].includes(E.alarm.type)){setAlarm('L2',cfg.win);E.addLog('crit','إنذار هبوط شديد (المستوى 2)','القراءة '+gt(L)+' '+ar+' أقل من 54. '+chk+(E.asleep?'. '+name+' نائمة':'')+'. مهلة التدخل '+mins(cfg.win))}
+      return}
+    if(g<70&&!treated){
+      if(!E.alarm||E.alarm.type==='PRED'){setAlarm('L1',E.asleep?-1:15);E.addLog('warn','سكر منخفض (المستوى 1)','القراءة '+g+' '+ar+'. قاعدة 15-15: 15 غ سكريات سريعة ثم إعادة القياس بعد 15 دقيقة'+(E.asleep?'. '+name+' نائمة فأُبلغ المرافق فورًا':''))}
+      return}
+    if(E.alarm&&E.alarm.type==='L1'&&g>=75){clear();E.addLog('ok','عاد السكر فوق 70','القراءة '+g);emit('notify',['عاد السكر إلى النطاق',g+' mg/dL'])}
+    if(E.asleep&&g<110&&p<54&&!E.predDone&&!E.alarm&&!treated){E.predDone=true;setAlarm('PRED',-1);E.addLog('warn','تنبيه تنبؤي للمرافق',name+' نائمة. القراءة '+g+' تنخفض '+(-sl).toFixed(1)+' ملغ/دل في الدقيقة '+ar+'، والمتوقع '+Math.round(p)+' بعد 30 دقيقة')}
+    if(g>250){E.highN++;
+      if(E.highN>=3&&!E.highDone&&!E.alarm){const raw=(g-120)/CF;if(raw>=0.5){E.highDone=true;E.dose=Math.min(4,Math.round(raw*2)/2);setAlarm('HIGH',30);
+        E.addLog('high','اقتراح جرعة تصحيح '+E.dose+' وحدة','القراءة فوق 250 لمدة 15 دقيقة. معامل التصحيح = 1800 ÷ '+Math.round(TDI)+' (الجرعة اليومية) = '+CF.toFixed(0)+' ملغ/دل لكل وحدة. ('+g+' − 120) ÷ '+CF.toFixed(0)+' = '+raw.toFixed(1)+'، بحد أقصى 4 وحدات. ينتظر الموافقة')}}}
+    else{E.highN=0;if(g<200)E.highDone=false}
+  }
+  function timeout(){
+    const a=E.alarm,L=E.last();
+    if(a.type==='L2')glucagon(true,'انتهت مهلة '+mins(cfg.win)+' دون أي استجابة. القراءة '+gt(L));
+    else if(a.type==='L1'){a.fam=true;a.dl=null;famPush(name+' لم ترد على تنبيه السكر المنخفض: '+L.g);E.addLog('warn','لا استجابة: إبلاغ المرافق','مرت 15 دقيقة والقراءة '+L.g);emit('alarm')}
+    else if(a.type==='GLU'&&a.auto)callEMS('لم يؤكد أحد سلامة '+name+' خلال '+mins(cfg.conf)+' بعد الجلوكاجون التلقائي. توصي CDC بطلب رعاية طارئة بعد حقنة الجلوكاجون');
+    else if(a.type==='HIGH'){clear();E.famNote='سكر '+name+' مرتفع ('+L.g+') ولم ترد على اقتراح الجرعة. ذكّرها بفحص الكيتونات.';famPush(E.famNote,'high');E.addLog('high','لم تُعطَ جرعة تلقائية','لا رد خلال 30 دقيقة، فأُبلغ المرافق مع تذكير بفحص الكيتونات')}
+    else clear();
+  }
+  function glucagon(auto,why,who){
+    const L=E.last();
+    if(!auto&&L.g>=70){E.addLog('info','رُفض طلب الجلوكاجون','فحص أمان: القراءة '+L.g+' ليست منخفضة');emit('notify',['رُفض طلب الجلوكاجون','فحص أمان: السكر '+L.g+' ليس منخفضًا']);return}
+    if(E.gluDoses<1){E.addLog('crit','نفد مخزون الجلوكاجون','طلب الإسعاف');callEMS('نفد مخزون الجلوكاجون');return}
+    E.gluDoses--;s.glucagon(1);E.lastGlucT=E.t;E.lastGlucMs=E.simMs;E.treatUntil=E.simMs+25*60000;E.insPaused=true;
+    setAlarm('GLU',auto?cfg.conf:-1,{auto});
+    E.addLog('crit','إعطاء جرعة جلوكاجون'+(auto?' تلقائيًا':' بطلب '+who),why+'. في التجارب السريرية، متوسط الوقت حتى يرتفع السكر 20 ملغ/دل حوالي 10 دقائق'+(auto?'. إذا لم يؤكد أحد السلامة خلال '+mins(cfg.conf)+' سيتصل التطبيق بالهلال الأحمر':''));
+  }
+  function callEMS(why){
+    if(E.called)return;E.called=true;
+    E.alarm={type:'CALL',dl:null,fam:true};E.call={phase:'dial',ms0:Date.now()};
+    E.addLog('crit','اتصال تلقائي بالهلال الأحمر 997 (محاكاة)',why);famPush('التطبيق اتصل بالهلال الأحمر 997 وأرسل موقع '+name+' وملفها الطبي','crit');emit('alarm');
+  }
+  E.connectCall=()=>{if(E.call&&E.call.phase==='dial'){E.call.phase='on';E.call.ms0=Date.now();E.addLog('crit','تم الاتصال وإرسال الملف الطبي','الاسم والعمر ونوع السكري وفصيلة الدم والحساسية وآخر قراءة ووقت الجلوكاجون والموقع');emit('alarm')}};
+  E.act=function(a,who){
+    const L=E.last();
+    if(a==='c15'||a==='c30'){const gr=a==='c15'?15:30;E.pendCHO+=gr;E.treatUntil=E.simMs+15*60000;clear();if(who==='المرافق')E.asleep=false;
+      E.addLog('ok',who+': تناول '+gr+' غ سكريات سريعة','أُلغي العداد. سيعيد الوكيل التقييم بعد 15 دقيقة');if(who!=='المرافق')famPush(name+' عالجت الهبوط بنفسها ('+gr+' غ)','ok')}
+    else if(a==='glu')glucagon(false,'طلب موثّق من جوال '+who,who);
+    else if(a==='ins'){E.pendIns+=E.dose;E.insReservoir-=E.dose;clear();E.addLog('ok','إعطاء '+E.dose+' وحدة إنسولين بعد موافقة '+name,'جرعة محدودة بحد أقصى 4 وحدات')}
+    else if(a==='dec'){clear();E.addLog('info','رُفضت الجرعة المقترحة','يستمر الوكيل في المراقبة')}
+    else if(a==='ok'){if(E.alarm&&E.alarm.auto){E.addLog('ok','المرافق أكّد السلامة','أُلغي الاتصال التلقائي بالإسعاف');E.asleep=false}clear()}
+    else if(a==='ack'){E.alarm.fam=false;E.addLog('info','المرافق في الطريق','');emit('alarm')}
+    else if(a==='hang'){E.call=null;clear();E.addLog('info','انتهت المكالمة (محاكاة)','')}
+  };
+  E.stats=()=>{const R=E.readings;let lo=0,hi=0,inr=0,sum=0;for(const p of R){sum+=p.g;if(p.g<70)lo++;else if(p.g>180)hi++;else inr++}const n=R.length||1,m=sum/n;return{tir:Math.round(inr/n*100),lo:Math.round(lo/n*100),hi:Math.round(hi/n*100),mean:Math.round(m),gmi:(3.31+.02392*m).toFixed(1),n}};
+  agent();
+  return E;
+}
+
+
+const VP=[{"name": "adult#003", "p": {"BW": 81.631, "kabs": 0.16971, "kmax": 0.042043, "kmin": 0.0056532, "b": 0.86326, "d": 0.20675, "Vg": 1.8564, "Vi": 0.036354, "Ib": 131.45, "Vmx": 0.074874, "Km0": 244.83, "k2": 0.22841, "k1": 0.055487, "p2u": 0.037892, "m1": 0.14648, "m2": 0.365377784552, "m4": 0.146151113821, "m30": 0.21972, "ki": 0.016192, "kp1": 4.73543373289, "kp2": 0.0025593, "kp3": 0.009496, "f": 0.9, "ke1": 0.0005, "ke2": 339.0, "Fsnc": 1.0, "Vm0": 9.27149654129, "kd": 0.0162, "ksc": 0.0932, "ka1": 0.0041, "ka2": 0.0156, "u2ss": 1.74604298612}, "x0": [0.0, 0.0, 0.0, 273.07644, 58.5083508878, 4.7787333, 0.0, 131.45, 131.45, 4.76800378515, 86.0119697596, 89.3201224427, 273.07644], "CR": 9.0, "CF": 17.9345522688, "age": 27, "TDI": 56.4297186222, "hyBolus": 8}, {"name": "adult#004", "p": {"BW": 63.0, "kabs": 0.080911441, "kmax": 0.058161342, "kmin": 0.00861298, "b": 0.637997241, "d": 0.092495502, "Vg": 1.886280201, "Vi": 0.07945256, "Ib": 83.69716464, "Vmx": 0.1086259, "Km0": 246.8818868, "k2": 0.119405713, "k1": 0.093572522, "p2u": 0.042193533, "m1": 0.337462722, "m2": 0.211919578527, "m4": 0.0847678314109, "m30": 0.506194083, "ki": 0.010115704, "kp1": 4.33596977264, "kp2": 0.003087739, "kp3": 0.005633774, "f": 0.9, "ke1": 0.0005, "ke2": 339.0, "Fsnc": 1.0, "Vm0": 4.36659587223, "kd": 0.0207, "ksc": 0.0776, "ka1": 0.0038, "ka2": 0.014, "u2ss": 1.40925544793}, "x0": [0.0, 0.0, 0.0, 284.241455193, 206.107511651, 6.64995399539, 0.0, 83.69716464, 83.69716464, 1.67041318173, 57.5206305277, 85.0483608517, 284.241455193], "CR": 16.0, "CF": 42.6533755134, "age": 66, "TDI": 33.8079423727, "hyBolus": 6}, {"name": "adult#006", "p": {"BW": 66.097, "kabs": 0.58151, "kmax": 0.029515, "kmin": 0.014852, "b": 0.96206, "d": 0.1446, "Vg": 1.9304, "Vi": 0.054239, "Ib": 138.04, "Vmx": 0.045288, "Km0": 188.77, "k2": 0.070249, "k1": 0.073784, "p2u": 0.053212, "m1": 0.18511, "m2": 0.348476356919, "m4": 0.139390542768, "m30": 0.277665, "ki": 0.011951, "kp1": 3.56213180523, "kp2": 0.0026595, "kp3": 0.0046593, "f": 0.9, "ke1": 0.0005, "ke2": 339.0, "Fsnc": 1.0, "Vm0": 2.11848410047, "kd": 0.0129, "ksc": 0.0536, "ka1": 0.0025, "ka2": 0.0125, "u2ss": 2.60909529933}, "x0": [0.0, 0.0, 0.0, 261.839456, 257.61167307, 7.48715156, 0.0, 138.04, 138.04, 5.63793484811, 169.421772684, 174.84326941, 261.839456], "CR": 10.0, "CF": 18.21328135, "age": 26, "TDI": 61.38880928, "hyBolus": 8}, {"name": "adult#007", "p": {"BW": 91.229, "kabs": 0.58034, "kmax": 0.032851, "kmin": 0.013232, "b": 0.93322, "d": 0.10058, "Vg": 1.847, "Vi": 0.06621, "Ib": 118.61, "Vmx": 0.10286, "Km0": 212.78, "k2": 0.11462, "k1": 0.091015, "p2u": 0.04091, "m1": 0.28169, "m2": 0.19143177373, "m4": 0.076572709492, "m30": 0.422535, "ki": 0.01011, "kp1": 4.30434014431, "kp2": 0.0024355, "kp3": 0.0069361, "f": 0.9, "ke1": 0.0005, "ke2": 339.0, "Fsnc": 1.0, "Vm0": 4.06279812296, "kd": 0.0151, "ksc": 0.0958, "ka1": 0.0029, "ka2": 0.0133, "u2ss": 1.50334589878}, "x0": [0.0, 0.0, 0.0, 249.82522, 182.033173951, 7.8531681, 0.0, 118.61, 118.61, 2.13475224365, 83.519216599, 94.8225692214, 249.82522], "CR": 22.0, "CF": 26.1530845971, "age": 35, "TDI": 42.0066074109, "hyBolus": 5}];
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const mmss=s=>{s=Math.max(0,Math.ceil(s));return pad(Math.floor(s/60))+':'+pad(s%60)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AL={PRED:'warn',L1:'warn',L2:'crit',HIGH:'highc',GLU:'info',CALL:'call'};
+const CFG={win:2,conf:5,speed:1};
+let PROF=null,E=null,tab='me',dirty=true,ac=null,sndOn=false,lastBeat=0,bnT=null,lastReal=performance.now(),chartWin=180,scen='normal';
+
+// ---------- profile ----------
+function loadProf(){try{const s=localStorage.getItem('gr_profile_v1');return s?JSON.parse(s):null}catch(e){return null}}
+function saveProf(){try{localStorage.setItem('gr_profile_v1',JSON.stringify(PROF))}catch(e){}}
+function age(dob){if(!dob)return null;const d=new Date(dob+'T00:00:00'),n=new Date();let a=n.getFullYear()-d.getFullYear();if(n<new Date(n.getFullYear(),d.getMonth(),d.getDate()))a--;return a}
+const first=()=>esc((PROF.name||'').trim().split(/\s+/)[0]||'');
+
+// ---------- onboarding ----------
+const D={phone:'',otp:'',name:'',dob:'',sex:'',wt:'',ht:'',type:'',dx:'',tx:'',tdd:'',blood:'',allergy:[],allergyTxt:'',cond:'',doc:'',hosp:'',docPh:'',ecName:'',ecRel:'',ecPh:'',shareLoc:true,auto997:true};
+const chips=(key,opts,multi)=>`<div class="chips" data-key="${key}" ${multi?'data-multi="1"':''}>${opts.map(o=>`<button type="button" data-v="${esc(o)}" class="${(multi?D[key].includes(o):D[key]===o)?'on':''}">${esc(o)}</button>`).join('')}</div>`;
+const inp=(key,ph,type,extra)=>`<input class="in" id="f_${key}" data-key="${key}" type="${type||'text'}" placeholder="${esc(ph||'')}" value="${esc(D[key])}" ${extra||''}>`;
+const STEPS=[
+ {id:'welcome',hideTop:true,cta:'تسجيل الدخول أو إنشاء حساب',html:()=>`<div class="hero"><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2.5C8.8 7.3 5.5 10.4 5.5 14.6a6.5 6.5 0 0013 0c0-4.2-3.3-7.3-6.5-12.1z" fill="#11a0bf"/><path d="M8.5 14.5h2l1-2.5 2 5 1-2.5h1.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <h2 style="font-size:34px;margin:0">GlucoRescue</h2><p style="margin:0;color:var(--mute)">تطبيق الجهاز المزروع: مراقبة السكر لحظة بلحظة، وإنذار الهبوط، والجلوكاجون الإسعافي، وتنبيه العائلة والإسعاف.</p>
+  <button type="button" id="quick" style="margin-top:8px">تجربة سريعة ببيانات نموذجية</button>
+  <p class="mute" style="margin:0">نموذج أولي للعرض. ليس جهازًا طبيًا معتمدًا.</p></div>`},
+ {id:'phone',title:'رقم الجوال',sub:'سنرسل لك رمز تحقق لتسجيل الدخول.',cta:'إرسال رمز التحقق',html:()=>`<label class="fl">رقم الجوال<div class="ph"><input class="in cc" value="+966" readonly aria-label="رمز الدولة"><input class="in" id="f_phone" data-key="phone" inputmode="numeric" placeholder="5XXXXXXXX" maxlength="9" value="${esc(D.phone)}"></div></label>`,
+  check:()=>/^5\d{8}$/.test(D.phone)?'':'أدخلي رقم جوال سعودي من 9 أرقام يبدأ بـ 5'},
+ {id:'otp',title:'رمز التحقق',sub:()=>'أُرسل رمز من 4 أرقام إلى ‎+966 '+esc(D.phone)+'.',cta:'تحقق',html:()=>`${inp('otp','• • • •','text','inputmode="numeric" maxlength="4" autocomplete="one-time-code" style="margin-top:14px"').replace('class="in"','class="in otp"')}<p class="mute" style="margin-top:10px">نسخة تجريبية: الرمز هو 1234</p>`,
+  check:()=>D.otp==='1234'?'':'الرمز غير صحيح'},
+ {id:'personal',title:'بياناتك الشخصية',sub:'تُرسل للإسعاف تلقائيًا في الطوارئ.',html:()=>`<label class="fl">الاسم الكامل${inp('name','مثال: سارة محمد')}</label>
+  <label class="fl">تاريخ الميلاد${inp('dob','','date','max="'+new Date().toISOString().slice(0,10)+'"')}</label>
+  <div class="fl">الجنس${chips('sex',['أنثى','ذكر'])}</div>
+  <div class="two"><label class="fl">الوزن (كغ)${inp('wt','65','number','inputmode="decimal" min="25" max="250"')}</label><label class="fl">الطول (سم) <span class="opt">اختياري</span>${inp('ht','165','number','inputmode="numeric" min="100" max="230"')}</label></div>`,
+  check:()=>!D.name.trim()?'أدخلي الاسم':!D.dob?'أدخلي تاريخ الميلاد':age(D.dob)<1?'تاريخ الميلاد غير صحيح':!D.sex?'اختاري الجنس':!(+D.wt>=25&&+D.wt<=250)?'أدخلي وزنًا صحيحًا':''},
+ {id:'diabetes',title:'السكري والعلاج',sub:'تساعد الوكيل على حساب الجرعات وتقدير الخطر.',html:()=>`<div class="fl">نوع السكري${chips('type',['النوع الأول','النوع الثاني','LADA','آخر'])}</div>
+  <label class="fl">سنة التشخيص${inp('dx','2015','number','inputmode="numeric" min="1950" max="'+new Date().getFullYear()+'"')}</label>
+  <div class="fl">العلاج الحالي${chips('tx',['أقلام إنسولين','مضخة إنسولين','GlucoRescue'])}</div>
+  <label class="fl">متوسط جرعة الإنسولين اليومية (وحدة) <span class="opt">اختياري</span>${inp('tdd','40','number','inputmode="decimal" min="5" max="300"')}<span class="mute">يُستخدم لحساب معامل التصحيح (قاعدة 1800). إن تُرك فارغًا يُستخدم تقدير النموذج.</span></label>`,
+  check:()=>!D.type?'اختاري نوع السكري':!(+D.dx>=1950&&+D.dx<=new Date().getFullYear())?'أدخلي سنة تشخيص صحيحة':''},
+ {id:'medical',title:'الملف الطبي',sub:'معلومات يحتاجها المسعف والطبيب.',html:()=>`<div class="fl">فصيلة الدم${chips('blood',['A+','A-','B+','B-','AB+','AB-','O+','O-','لا أعرف'])}</div>
+  <div class="fl">الحساسية${chips('allergy',['لا يوجد','البنسلين','السلفا','اللاتكس','أطعمة'],true)}</div>
+  <label class="fl">حساسية أخرى <span class="opt">اختياري</span>${inp('allergyTxt','اكتبيها هنا')}</label>
+  <label class="fl">أمراض أخرى <span class="opt">اختياري</span>${inp('cond','مثال: قصور الغدة الدرقية')}</label>
+  <label class="fl">الطبيب المعالج${inp('doc','د. ...')}</label>
+  <div class="two"><label class="fl">المستشفى <span class="opt">اختياري</span>${inp('hosp','')}</label><label class="fl">هاتف العيادة <span class="opt">اختياري</span>${inp('docPh','','tel','inputmode="tel" style="direction:ltr"')}</label></div>`,
+  check:()=>!D.blood?'اختاري فصيلة الدم':!D.allergy.length&&!D.allergyTxt.trim()?'حددي الحساسية أو اختاري "لا يوجد"':''},
+ {id:'emergency',title:'جهة اتصال الطوارئ',sub:'هذا الشخص يصله كل إنذار هبوط شديد، ويستطيع التدخل من جواله.',html:()=>`<label class="fl">الاسم${inp('ecName','الاسم')}</label>
+  <div class="fl">صلة القرابة${chips('ecRel',['أخ','أخت','أب','أم','زوج','زوجة','صديق'])}</div>
+  <label class="fl">رقم الجوال<div class="ph"><input class="in cc" value="+966" readonly aria-label="رمز الدولة"><input class="in" id="f_ecPh" data-key="ecPh" inputmode="numeric" placeholder="5XXXXXXXX" maxlength="9" value="${esc(D.ecPh)}"></div></label>
+  <label class="tog" style="margin-top:14px"><span>مشاركة موقعي تلقائيًا في الطوارئ</span><input type="checkbox" data-key="shareLoc" ${D.shareLoc?'checked':''}></label>
+  <label class="tog"><span>الاتصال بالإسعاف 997 إذا لم يستجب أحد</span><input type="checkbox" data-key="auto997" ${D.auto997?'checked':''}></label>`,
+  check:()=>!D.ecName.trim()?'أدخلي اسم جهة الاتصال':!D.ecRel?'اختاري صلة القرابة':!/^5\d{8}$/.test(D.ecPh)?'رقم جوال جهة الاتصال غير صحيح':''},
+ {id:'pair',title:'ربط الجهاز المزروع',sub:'قرّبي الجوال من موضع الجهاز، وتأكدي أن البلوتوث يعمل.',cta:'اقتران',html:()=>`<div id="pairBox"><div class="scan"><span></span><span></span><span></span><b>BLE</b></div><p class="mute" style="text-align:center" id="pairMsg">جارٍ البحث عن الأجهزة القريبة…</p></div>`},
+ {id:'done',title:'تم إعداد حسابك',sub:'راجعي البيانات قبل بدء المراقبة.',cta:'بدء المراقبة',html:()=>`<div class="card sum">${sumRows()}</div>`}
+];
+let si=0,pairState=0,pairT=null;
+function sumRows(){const P=D,al=[...P.allergy.filter(a=>a!=='لا يوجد'),P.allergyTxt.trim()].filter(Boolean);
+ return [['الاسم',P.name],['العمر',age(P.dob)+' سنة'],['الجنس',P.sex],['الوزن',P.wt+' كغ'],['السكري',P.type+' منذ '+P.dx],['فصيلة الدم',P.blood],['الحساسية',al.length?al.join('، '):'لا يوجد'],['الطبيب',P.doc||'—'],['الطوارئ',P.ecName+' ('+P.ecRel+')'],['الجهاز','GlucoRescue X1 · GR-0427']].map(r=>`<div class="row"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}
+function obRender(){
+  const S=STEPS[si];
+  $('obt').style.visibility=S.hideTop?'hidden':'visible';
+  $('obProg').style.width=(si/(STEPS.length-1)*100)+'%';
+  const sub=typeof S.sub==='function'?S.sub():S.sub;
+  $('obb').innerHTML=(S.title?`<h2>${S.title}</h2><p>${sub||''}</p>`:'')+S.html();
+  $('obErr').textContent='';$('obNext').textContent=S.cta||'متابعة';$('obNext').disabled=false;
+  $('obb').scrollTop=0;
+  if(S.id==='pair'){pairState=0;$('obNext').disabled=true;clearTimeout(pairT);pairT=setTimeout(()=>{pairState=1;$('pairBox').innerHTML=`<div class="found"><b>GlucoRescue X1</b><div class="mute">الرقم التسلسلي GR-0427 · إشارة قوية · مستشعران · خزانان</div></div><p class="mute">رمز الاقتران سيظهر على الجهاز ويتحقق تلقائيًا.</p>`;$('obNext').disabled=false},2600)}
+  if(S.id==='welcome'){$('quick').onclick=()=>{Object.assign(D,{phone:'500000000',otp:'1234',name:'سارة محمد',dob:'2003-04-12',sex:'أنثى',wt:'62',ht:'163',type:'النوع الأول',dx:'2012',tx:'GlucoRescue',tdd:'',blood:'O+',allergy:['البنسلين'],allergyTxt:'',cond:'',doc:'د. نورة العتيبي',hosp:'',docPh:'',ecName:'عبدالله',ecRel:'أخ',ecPh:'500000001'});si=STEPS.findIndex(s=>s.id==='pair');obRender()}}
+  const f=$('obb').querySelector('input:not([readonly])');if(f&&S.id!=='personal'&&S.id!=='medical'&&S.id!=='emergency'&&S.id!=='diabetes')setTimeout(()=>{try{f.focus()}catch(e){}},50);
+}
+$('obb').addEventListener('input',e=>{const k=e.target.dataset.key;if(!k)return;D[k]=e.target.type==='checkbox'?e.target.checked:e.target.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));if(e.target.inputMode==='numeric'&&e.target.type!=='date')D[k]=D[k].replace(/\D/g,'');$('obErr').textContent=''});
+$('obb').addEventListener('change',e=>{const k=e.target.dataset.key;if(k&&e.target.type==='checkbox')D[k]=e.target.checked});
+$('obb').addEventListener('click',e=>{const b=e.target.closest('.chips button');if(!b)return;const box=b.parentElement,k=box.dataset.key,v=b.dataset.v;
+  if(box.dataset.multi){let a=D[k];if(v==='لا يوجد')a=a.includes(v)?[]:[v];else{a=a.filter(x=>x!=='لا يوجد');a=a.includes(v)?a.filter(x=>x!==v):[...a,v]}D[k]=a;box.querySelectorAll('button').forEach(x=>x.classList.toggle('on',a.includes(x.dataset.v)))}
+  else{D[k]=v;box.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}$('obErr').textContent=''});
+$('obNext').onclick=()=>{const S=STEPS[si];const m=S.check?S.check():'';if(m){$('obErr').textContent=m;return}
+  if(S.id==='done'){PROF={...D,age:age(D.dob),tdd:+D.tdd||0,createdAt:Date.now()};delete PROF.otp;saveProf();unlock();startApp();return}
+  si=Math.min(STEPS.length-1,si+1);obRender()};
+$('obBack').onclick=()=>{if(si>0){si--;if(STEPS[si].id==='otp')si--;si=Math.max(0,si);obRender()}};
+
+// ---------- app ----------
+function pickVP(){const w=+PROF.wt||65;return VP.slice().sort((a,b)=>Math.abs(a.p.BW-w)-Math.abs(b.p.BW-w))[0]}
+function newEngine(kind){
+  scen=kind;const k=kind==='hypoLate'?'hypo':kind;
+  E=createEngine(pickVP(),{name:PROF.name.trim().split(/\s+/)[0],tdd:PROF.tdd},{win:CFG.win,conf:CFG.conf,startAt:kind==='hypoLate'?57:82},k,Date.now());
+  E.on((t,d)=>{if(t==='notify')notify(d[0],d[1]);if(t==='fam'&&tab!=='fam')$('famDot').hidden=false;dirty=true;if(t==='alarm')lastBeat=0});
+  $('famDot').hidden=true;dirty=true;
+  document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===kind));
+}
+function startApp(){$('ob').hidden=true;$('hd').hidden=false;$('nav').hidden=false;$('fab').hidden=false;newEngine('normal');setCfgUI()}
+
+function status(g){if(g<54)return['هبوط شديد','var(--low)','#d6333a'];if(g<70)return['منخفض','var(--warn)','#b88600'];if(g>250)return['مرتفع جدًا','var(--high)','#d96a14'];if(g>180)return['مرتفع','var(--high)','#d96a14'];return['في النطاق','var(--ok)','#16866b']}
+function arrowTxt(sl){const a=Math.abs(sl),up=sl>0;if(a<1)return'ثابت';if(a<2)return up?'يرتفع ببطء':'ينخفض ببطء';if(a<3)return up?'يرتفع':'ينخفض';return up?'يرتفع بسرعة':'ينخفض بسرعة'}
+const gdisp=r=>r.low?'LOW':r.g;
+
+function chart(svg,win){
+  if(!svg)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const t1=E.simMs,t0=t1-win*60000,R=E.readings.filter(p=>p.ms>=t0),lo=40,hi=320;
+  const x=t=>30+(t-t0)/(t1-t0)*(W-38),y=g=>H-20-(Math.min(hi,Math.max(lo,g))-lo)/(hi-lo)*(H-28);
+  let h=`<rect x="30" y="${y(180)}" width="${W-38}" height="${y(70)-y(180)}" fill="#16866b" opacity=".13"/><line x1="30" x2="${W-8}" y1="${y(54)}" y2="${y(54)}" stroke="#d6333a" stroke-dasharray="4 4" opacity=".8"/>`;
+  for(const v of [70,180,250])h+=`<text x="2" y="${y(v)+4}" font-size="11" fill="currentColor">${v}</text>`;
+  h+=`<text x="2" y="${y(54)+13}" font-size="11" fill="#d6333a">54</text>`;
+  const step=(win>200?6:1)*3600000,first=Math.ceil(t0/step)*step;
+  for(let t=first;t<=t1;t+=step)if(x(t)>50&&x(t)<W-22)h+=`<text x="${x(t)}" y="${H-4}" font-size="11" fill="currentColor" text-anchor="middle">${hm(t)}</text>`;
+  for(const p of R)h+=`<circle cx="${x(p.ms).toFixed(1)}" cy="${y(p.g).toFixed(1)}" r="${win>200?1.6:2.8}" fill="${status(p.g)[2]}"/>`;
+  svg.innerHTML=h;
+}
+
+function vHome(){
+  const L=E.last(),[st,col]=status(L.g),sl=E.trend(),s=E.stats(),p=E.pred(),pc=status(p);
+  const frac=Math.max(.04,Math.min(1,(L.g-40)/260)),C=2*Math.PI*100,basalH=(E.pt.basal*60).toFixed(2);
+  return `<p class="hello">مرحبًا ${first()}</p><div class="gauge"><svg viewBox="0 0 228 228"><circle cx="114" cy="114" r="100" fill="none" stroke="var(--line)" stroke-width="14"/><circle cx="114" cy="114" r="100" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C*frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 114 114)"/></svg>
+  <div class="gin"><div class="gv" style="color:${col}">${gdisp(L)}</div><div class="ga" style="color:${col}">${E.arrow(sl)} <span>${arrowTxt(sl)}</span></div><div class="gu">mg/dL · قراءة ${hm(L.ms)}</div></div></div>
+  <span class="pill" style="background:${col}">${st}</span>
+  <div class="card"><h3>الوكيل</h3><div class="row"><span>التوقع بعد نصف ساعة</span><b style="color:${pc[1]}">${Math.round(Math.max(40,Math.min(400,p)))} mg/dL</b></div>
+  <div class="row"><span>الإنسولين القاعدي</span><b style="color:${E.insPaused?'var(--warn)':'var(--ok)'}">${E.insPaused?'معلّق للأمان':basalH+' وحدة/ساعة'}</b></div>
+  <div class="row"><span>التغير</span><b>${sl>0?'+':''}${sl.toFixed(1)} ملغ/دل كل دقيقة</b></div></div>
+  <div class="card"><h3>السجل <span class="seg"><button data-cw="180" class="${chartWin===180?'on':''}">3 ساعات</button><button data-cw="1440" class="${chartWin===1440?'on':''}">24 ساعة</button></span></h3><div class="fig"><svg id="cH"></svg></div></div>
+  <div class="grid2"><div class="card"><div class="k">الوقت في النطاق (70–180)</div><div class="v">${s.tir}%</div><div class="meter"><i style="width:${s.tir}%;background:var(--ok)"></i></div></div>
+  <div class="card"><div class="k">أقل من 70 / أعلى من 180</div><div class="v">${s.lo}% / ${s.hi}%</div></div>
+  <div class="card"><div class="k">المتوسط (24 ساعة)</div><div class="v">${s.mean} <span class="k">mg/dL</span></div></div>
+  <div class="card"><div class="k">مؤشر GMI</div><div class="v">${s.gmi}%</div></div></div>
+  <div class="acts"><button data-a="c15" ${E.asleep?'disabled':''}>سجّلت 15 غ سكريات</button><button data-a="glu" ${E.asleep?'disabled':''}>طلب جلوكاجون</button></div>
+  <p class="disc">قراءة كل 5 دقائق من مستشعرين · نموذج أولي للعرض</p>`;
+}
+function vFam(){
+  const L=E.last(),[st,col]=status(L.g),sl=E.trend();
+  const feed=E.fam.length?E.fam.map(e=>`<li class="k-${e.kind}"><time>${hm(e.ms)}</time><b>${esc(e.msg)}</b></li>`).join(''):'<li class="mute">لا توجد تنبيهات.</li>';
+  return `<p class="hello">جوال ${esc(PROF.ecName)} (${esc(PROF.ecRel)})</p>
+  <div class="card"><div class="mute">تتابع</div><div style="font-size:22px;font-weight:700">${esc(PROF.name)}</div>
+  <div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="gv" style="font-size:52px;color:${col}">${gdisp(L)}</span><span class="ga" style="color:${col}">${E.arrow(sl)}</span><span class="gu">mg/dL · ${hm(L.ms)}</span></div>
+  <span class="pill" style="background:${col};margin:6px 0 0">${st}</span>
+  <div class="row" style="margin-top:8px"><span>الحالة</span><b>${E.asleep?'نائمة':'صاحية'}</b></div><div class="row"><span>مشاركة الموقع في الطوارئ</span><b style="color:${PROF.shareLoc?'var(--ok)':'var(--mute)'}">${PROF.shareLoc?'مفعّلة':'متوقفة'}</b></div></div>
+  ${E.famNote?`<div class="card" style="border:2px solid var(--high)"><b>تنبيه</b><p style="margin:4px 0 8px">${esc(E.famNote)}</p><button data-a="note-x">تم</button></div>`:''}
+  <div class="card"><h3>آخر 3 ساعات</h3><div class="fig sm"><svg id="cF"></svg></div></div>
+  <div class="card"><h3>التنبيهات</h3><ul class="feed">${feed}</ul></div>`;
+}
+function vLog(){
+  const L=E.last(),sl=E.trend();
+  return `<div class="grid2" style="margin-top:4px"><div class="card"><div class="k">آخر قراءة</div><div class="v">${E.gt(L)}</div></div><div class="card"><div class="k">التغير / دقيقة</div><div class="v">${sl>0?'+':''}${sl.toFixed(1)} ${E.arrow(sl)}</div></div>
+  <div class="card"><div class="k">التوقع بعد 30 د</div><div class="v" style="color:${status(E.pred())[1]}">${Math.round(Math.max(40,Math.min(400,E.pred())))}</div></div><div class="card"><div class="k">المستشعر أ / ب</div><div class="v">${L.a} / ${L.b}</div></div></div>
+  <div class="card"><h3>سجل القرارات</h3><ul class="feed">${E.log.map(e=>`<li class="k-${e.kind}"><time>${hm(e.ms)}</time><b>${esc(e.msg)}</b>${e.why?`<span class="why">${esc(e.why)}</span>`:''}</li>`).join('')}</ul></div>
+  <div class="card"><h3>قواعد التدخل</h3><table><thead><tr><th>الحالة</th><th>الشرط</th><th>التصرف</th></tr></thead><tbody>
+  <tr><td>تعليق تنبؤي</td><td>القراءة أو التوقع خلال 30 د أقل من 80</td><td>إيقاف الإنسولين القاعدي مؤقتًا</td></tr>
+  <tr><td>تنبؤ أثناء النوم</td><td>التوقع أقل من 54</td><td>تنبيه مبكر للمرافق، بلا دواء</td></tr>
+  <tr><td>المستوى 1</td><td>54 إلى 69</td><td>قاعدة 15-15. يُبلَّغ المرافق بعد 15 د دون رد، أو فورًا إن كانت نائمة</td></tr>
+  <tr><td>المستوى 2</td><td>أقل من 54</td><td>إنذار للجميع، ثم جلوكاجون تلقائي بعد مهلة ${CFG.win} د</td></tr>
+  <tr><td>حرج</td><td>أقل من 40 (LOW)</td><td>جلوكاجون فوري</td></tr>
+  <tr><td>بعد الجلوكاجون</td><td>لا تأكيد خلال ${CFG.conf} د، أو ما زال أقل من 54 بعد 15 د</td><td>${PROF.auto997?'اتصال تلقائي بالهلال الأحمر 997 وإرسال الملف الطبي والموقع':'تنبيه المرافق للاتصال بالإسعاف'}</td></tr>
+  <tr><td>ارتفاع</td><td>فوق 250 لمدة 15 د</td><td>اقتراح جرعة بقاعدة 1800، بحد أقصى 4 وحدات، بعد الموافقة فقط</td></tr>
+  <tr><td>طلب يدوي</td><td>جلوكاجون والسكر 70 أو أكثر</td><td>رفض كفحص أمان</td></tr></tbody></table>
+  <p class="mute" style="margin:8px 0 0">الحدود وقاعدة 15-15 وأسهم الاتجاه من المصادر أدناه. المهل الزمنية إعدادات قابلة للتعديل، ويحددها الطبيب في الاستخدام الحقيقي.</p></div>
+  <div class="card src"><h3>مصدر القراءات والمراجع</h3><ul>
+  <li>القراءات يولّدها محاكي UVA/Padova لمرضى السكري النوع الأول (نسخة simglucose المفتوحة)، ويعمل داخل التطبيق دقيقة بدقيقة. قبلته FDA عام 2008 بديلًا عن التجارب على الحيوانات في الاختبارات قبل السريرية لأنظمة التحكم بالإنسولين (Kovatchev وآخرون، J Diabetes Sci Technol 2009).</li>
+  <li>تأثير الجلوكاجون إضافة على النموذج، معايَرة لتطابق نتائج التجارب: ارتفاع 20 ملغ/دل خلال 10 إلى 12 دقيقة. <a href="https://pubmed.ncbi.nlm.nih.gov/36692230/">PubMed</a></li>
+  <li>مستويات الهبوط وقاعدة 15-15: <a href="https://professional.diabetes.org/sites/dpro/files/2025-05/hypoglycemia-hcp-5-27-25.pdf">ADA</a> · طلب الطوارئ بعد الجلوكاجون: <a href="https://www.cdc.gov/diabetes/treatment/treatment-low-blood-sugar-hypoglycemia.html">CDC</a></li>
+  <li>أسهم الاتجاه: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6080115">مراجعة في PMC</a> · GMI = ‏3.31 + 0.02392 × المتوسط (Bergenstal، Diabetes Care 2018)</li></ul></div>`;
+}
+function vAcc(){
+  const P=PROF,al=[...P.allergy.filter(a=>a!=='لا يوجد'),(P.allergyTxt||'').trim()].filter(Boolean),yrs=new Date().getFullYear()-(+P.dx),VPn=E.P;
+  const rows=a=>a.map(r=>`<div class="row"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('');
+  return `<div class="card" style="margin-top:4px"><h3>الملف الطبي</h3>${rows([['الاسم',P.name],['العمر',P.age+' سنة'],['الجنس',P.sex],['الوزن / الطول',P.wt+' كغ'+(P.ht?' / '+P.ht+' سم':'')],['نوع السكري',P.type],['مدة الإصابة',yrs+' سنة (منذ '+P.dx+')'],['العلاج',P.tx||'—'],['فصيلة الدم',P.blood],['الحساسية',al.length?al.join('، '):'لا يوجد'],['أمراض أخرى',P.cond||'لا يوجد'],['الطبيب',(P.doc||'—')+(P.hosp?' · '+P.hosp:'')],['رقم الجوال','‎+966 '+P.phone]])}</div>
+  <div class="card"><h3>جهة الطوارئ</h3>${rows([['الاسم',P.ecName+' ('+P.ecRel+')'],['الجوال','‎+966 '+P.ecPh],['مشاركة الموقع',P.shareLoc?'مفعّلة':'متوقفة'],['اتصال تلقائي بـ 997',P.auto997?'مفعّل':'متوقف']])}</div>
+  <div class="card"><h3>الجهاز المزروع</h3>${rows([['الطراز','GlucoRescue X1 · GR-0427'],['الاتصال','Bluetooth LE · مشفّر'],['آخر مزامنة',hm(E.last().ms)]])}
+  <div class="k" style="margin-top:8px">خزان الإنسولين (U-100)</div><div class="meter"><i style="width:${E.insReservoir/300*100}%;background:var(--ins)"></i></div><div class="mute">${Math.round(E.insReservoir)} من 300 وحدة</div>
+  <div class="k" style="margin-top:8px">جرعات الجلوكاجون</div><div class="meter"><i style="width:${E.gluDoses/5*100}%;background:var(--glu)"></i></div><div class="mute">${E.gluDoses} من 5</div>
+  <div class="row" style="margin-top:6px"><span>المستشعر أ / ب</span><b>${E.last().a} / ${E.last().b} mg/dL</b></div></div>
+  <div class="card"><h3>محرك المحاكاة</h3>${rows([['النموذج','UVA/Padova (simglucose)'],['المريض الافتراضي',VPn.name+' · '+Math.round(VPn.p.BW)+' كغ (الأقرب لوزنك)'],['الإنسولين القاعدي',(E.pt.basal*60).toFixed(2)+' وحدة/ساعة'],['معامل التصحيح','1800 ÷ '+Math.round(E.TDI)+' = '+E.CF.toFixed(0)+' ملغ/دل/وحدة']])}</div>
+  <button class="danger" data-a="logout">تسجيل الخروج ومسح البيانات</button>`;
+}
+
+function ovP(a){
+  const L=E.last(),dis=E.asleep?'disabled':'',g=gdisp(L),ar=E.arrow(E.trend());
+  const cd=a.dl!=null?`<div class="big cd">--:--</div>`:'';
+  const nap=E.asleep?`<p class="note">${first()} نائمة ولا تستطيع الرد. افتحي تبويب "المرافق" لتري جوال ${esc(PROF.ecName)}.</p>`:'';
+  switch(a.type){
+    case 'PRED':return `<div class="lvl">تنبيه تنبؤي</div><h2>هبوط متوقَّع خلال نصف ساعة</h2><div class="bigv">${g} ${ar}</div><p>تم تعليق الإنسولين، وأُبلغ ${esc(PROF.ecName)}.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c15" ${dis}>أكلت 15 غ سكريات</button>${nap}`;
+    case 'L1':return `<div class="lvl">المستوى 1</div><h2>سكر منخفض</h2><div class="bigv">${g} ${ar}</div>${cd}<p>تناولي 15 غ سكريات سريعة، مثل نصف كوب عصير أو 3 إلى 4 أقراص جلوكوز، ثم أعيدي القياس بعد 15 دقيقة.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c15" ${dis}>أكلت 15 غ سكريات</button>${nap}`;
+    case 'L2':return `<div class="lvl">المستوى 2 · طوارئ</div><h2>هبوط شديد</h2><div class="bigv">${g} ${ar}</div>${cd}<p>إذا لم يستجب أحد قبل انتهاء العداد، سيعطي الجهاز جرعة جلوكاجون تلقائيًا.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c30" ${dis}>أنا صاحية وأكلت 30 غ سكريات</button><button class="alt" data-a="glu" ${dis}>أعطِ الجلوكاجون الآن</button>${nap}`;
+    case 'HIGH':return `<div class="lvl">ارتفاع</div><h2>سكر مرتفع</h2><div class="bigv">${g} ${ar}</div>${cd}<p>جرعة تصحيح مقترحة: ${E.dose} وحدة (معامل التصحيح ${E.CF.toFixed(0)}). لن تُعطى دون موافقتك. افحصي الكيتونات.</p><div class="sp"></div><button data-a="ins" ${dis}>أوافق على ${E.dose} وحدة</button><button class="alt" data-a="dec" ${dis}>لا، سأتعامل بنفسي</button>`;
+    case 'GLU':return `<div class="lvl">تم التدخل</div><h2>أُعطيت جرعة جلوكاجون</h2><div class="bigv">${g} ${ar}</div>${cd}<p>يُتوقع أن يرتفع السكر خلال 10 إلى 15 دقيقة. بعد الاستيقاظ تناولي وجبة خفيفة.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="ok" ${dis}>أنا بخير</button>${nap}`;
+    case 'CALL':{const on=E.call&&E.call.phase==='on',P=PROF,al=[...P.allergy.filter(x=>x!=='لا يوجد'),(P.allergyTxt||'').trim()].filter(Boolean);
+      return `<div class="av">997</div><h2>الهلال الأحمر السعودي</h2><p class="ct" style="font-size:18px;opacity:.85;font-variant-numeric:tabular-nums">${on?'00:00':'جارٍ الاتصال…'}</p>
+      <ul><li><b>المريض:</b> ${esc(P.name)}، ${P.age} سنة، ${esc(P.sex)}</li><li><b>الحالة:</b> هبوط سكر شديد، لا استجابة · سكري ${esc(P.type)}</li><li><b>آخر قراءة:</b> ${E.gt(L)} mg/dL (${hm(L.ms)})</li><li><b>الجلوكاجون:</b> ${E.lastGlucMs?'أُعطي '+hm(E.lastGlucMs):'لم يُعطَ'}</li><li><b>فصيلة الدم:</b> ${esc(P.blood)} · <b>الحساسية:</b> ${esc(al.length?al.join('، '):'لا يوجد')}</li><li><b>الموقع:</b> ${P.shareLoc?(on?'أُرسل تلقائيًا':'يُرسل…'):'المشاركة متوقفة'}</li><li><b>${esc(P.ecName)}:</b> أُبلغ</li></ul>
+      <p class="note">محاكاة: لا يتم أي اتصال حقيقي.</p><div class="sp"></div><button class="end" data-a="hang">إنهاء</button>`}
+  }return '';
+}
+function ovF(a){
+  const L=E.last(),g=gdisp(L),ar=E.arrow(E.trend()),cd=a.dl!=null?`<div class="big cd">--:--</div>`:'',n=first();
+  switch(a.type){
+    case 'PRED':return `<div class="lvl">تنبيه مبكر</div><h2>سكر ${n} ينخفض</h2><div class="bigv">${g} ${ar}</div><p>المتوقع أقل من 54 خلال نصف ساعة، و${n} نائمة.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c15f">صحّيتها وأعطيتها 15 غ سكريات</button><button class="alt" data-a="ok">سأراقب</button>`;
+    case 'L1':return `<div class="lvl">المستوى 1</div><h2>سكر ${n} منخفض</h2><div class="bigv">${g} ${ar}</div><p>${E.asleep?n+' نائمة.':n+' لم ترد على التنبيه.'} اطمئن عليها وأعطها 15 غ سكريات إن كانت واعية.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c15f">صحّيتها وأعطيتها سكريات</button>`;
+    case 'L2':return `<div class="lvl">المستوى 2 · طوارئ</div><h2>هبوط شديد لـ${n}</h2><div class="bigv">${g} ${ar}</div>${cd}<p>سيُعطى الجلوكاجون تلقائيًا عند انتهاء العداد.</p><div class="fig sm ovfig"><svg id="cO"></svg></div><div class="sp"></div><button data-a="c30f">صحّيتها وأعطيتها 30 غ سكريات</button><button class="alt" data-a="gluf">أعطِ الجلوكاجون الآن</button><p class="note">إذا كانت فاقدة الوعي فلا تعطها شيئًا بالفم.</p>`;
+    case 'GLU':return a.auto?`<div class="lvl">تدخل تلقائي</div><h2>الجهاز أعطى ${n} جلوكاجون</h2><div class="bigv">${g} ${ar}</div>${cd}<p>لم يستجب أحد للإنذار. أكّد أنك معها وأنها بخير${PROF.auto997?'، وإلا سيتصل التطبيق بالهلال الأحمر عند انتهاء العداد':''}.</p><div class="sp"></div><button data-a="ok">أنا معها وهي بخير</button>`
+      :`<div class="lvl">تم التدخل</div><h2>أُعطيت ${n} جلوكاجون</h2><div class="bigv">${g} ${ar}</div><p>ابقَ بجانبها، وإذا لم تستيقظ خلال 15 دقيقة اتصل بالإسعاف على 997.</p><div class="sp"></div><button data-a="ok">أنا معها</button>`;
+    case 'CALL':return `<div class="lvl">طوارئ</div><h2>التطبيق اتصل بالهلال الأحمر 997</h2><div class="bigv">${g}</div><p>${n} لم تستجب بعد هبوط شديد. أُرسل ملفها الطبي${PROF.shareLoc?' وموقعها':''} للإسعاف. توجّه إليها الآن.</p><p class="note">محاكاة: لا يتم أي اتصال حقيقي.</p><div class="sp"></div><button data-a="ack">أنا في الطريق إليها</button>`;
+  }return '';
+}
+
+function setH(el,h){if(el._h!==h){const st=el.scrollTop;el.innerHTML=h;el._h=h;el.scrollTop=st}}
+function render(){
+  if(!E)return;
+  setH($('view'),tab==='me'?vHome():tab==='fam'?vFam():tab==='log'?vLog():vAcc());
+  chart($('cH'),chartWin);chart($('cF'),180);
+  const a=E.alarm,o=$('ov'),famV=tab==='fam';
+  if(!a||(famV&&!a.fam)){o.className='ov';setH(o,'')}
+  else{o.className='ov show '+(famV&&a.type==='CALL'?'crit':AL[a.type]);setH(o,famV?ovF(a):ovP(a))}
+  chart($('cO'),90);
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  o.classList.toggle('shake',!!(a&&(AL[a.type]==='crit'||(a.type==='CALL'&&E.call&&E.call.phase==='dial'))));
+  light();
+}
+function light(){
+  if(!E)return;$('clk').textContent=hm(E.simMs);
+  const a=E.alarm;if(a&&a.dl!=null)document.querySelectorAll('.cd').forEach(e=>e.textContent=mmss((a.dl-E.simMs)/1000));
+  const ct=document.querySelector('.ct');if(ct&&E.call&&E.call.phase==='on')ct.textContent=mmss((Date.now()-E.call.ms0)/1000);
+}
+function notify(title,body){const b=$('bn');b.innerHTML='';const s=document.createElement('small');s.textContent='GlucoRescue · الآن';const t=document.createElement('b');t.textContent=title;const p=document.createElement('span');p.textContent=body;b.append(s,t,p);b.classList.add('show');clearTimeout(bnT);bnT=setTimeout(()=>b.classList.remove('show'),4500);if(sndOn&&ac)tone(660,0,.12,'sine',.08)}
+
+function tone(f,st,dur,type,vol){try{const o=ac.createOscillator(),v=ac.createGain(),t0=ac.currentTime+st,V=vol||.13;o.type=type||'square';o.frequency.value=f;v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(V,t0+.01);v.gain.setValueAtTime(V,t0+dur-.02);v.gain.linearRampToValueAtTime(0,t0+dur);o.connect(v);v.connect(ac.destination);o.start(t0);o.stop(t0+dur+.03)}catch(e){}}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function sound(now){
+  const a=E&&E.alarm;if(!a)return;
+  if(a.type==='CALL'){if(E.call&&E.call.phase==='dial'&&now-lastBeat>3000){lastBeat=now;if(sndOn&&ac){tone(440,0,1.6,'sine',.09);tone(480,0,1.6,'sine',.09)}}return}
+  const c=AL[a.type];
+  if(c==='crit'&&now-lastBeat>1200){lastBeat=now;if(sndOn&&ac){tone(960,0,.22);tone(960,.38,.22)}vib([250,150,250])}
+  else if(c!=='crit'&&now-lastBeat>(c==='info'?6000:4000)){lastBeat=now;if(sndOn&&ac){tone(740,0,.16,'sine',.12);tone(880,.2,.16,'sine',.12)}vib(200)}
+}
+function frame(){
+  const now=performance.now(),dt=Math.min(2000,now-lastReal);lastReal=now;
+  if(!E)return;
+  E.advance(E.simMs+dt*CFG.speed);
+  if(E.call&&E.call.phase==='dial'&&Date.now()-E.call.ms0>5000)E.connectCall();
+  sound(now);
+  if(dirty){dirty=false;render()}else light();
+}
+let wl=null;async function keepAwake(){try{if(!wl||wl.released){wl=await navigator.wakeLock.request('screen');$('wake').textContent='الشاشة ستبقى مضاءة';$('wake').classList.add('on')}}catch(e){}}
+function unlock(){keepAwake();try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume();sndOn=true;tone(880,0,.1,'sine',.05)}catch(e){sndOn=false}setCfgUI()}
+function setCfgUI(){
+  document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===CFG.speed));
+  document.querySelectorAll('[data-w]').forEach(b=>b.classList.toggle('on',+b.dataset.w===CFG.win));
+  document.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',+b.dataset.c===CFG.conf));
+  $('snd').textContent=sndOn?'الصوت: مفعّل':'الصوت: مغلق';$('snd').classList.toggle('on',sndOn);
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled||!E)return;
+  if(b.dataset.tab){tab=b.dataset.tab;if(tab==='fam')$('famDot').hidden=true;$('view').scrollTop=0;dirty=true;return}
+  if(b.dataset.cw){chartWin=+b.dataset.cw;dirty=true;return}
+  if(b.dataset.s){if(!sndOn)unlock();newEngine(b.dataset.s);$('sheet').classList.remove('show');return}
+  if(b.dataset.sp){CFG.speed=+b.dataset.sp;setCfgUI();return}
+  if(b.dataset.w){CFG.win=+b.dataset.w;E.cfg.win=CFG.win;setCfgUI();dirty=true;return}
+  if(b.dataset.c){CFG.conf=+b.dataset.c;E.cfg.conf=CFG.conf;setCfgUI();dirty=true;return}
+  const a=b.dataset.a;if(!a)return;
+  const n=first()||'المريضة';
+  if(a==='c15'||a==='c30')E.act(a,n);
+  else if(a==='c15f')E.act('c15','المرافق');
+  else if(a==='c30f')E.act('c30','المرافق');
+  else if(a==='glu')E.act('glu',n);
+  else if(a==='gluf')E.act('glu','المرافق');
+  else if(a==='note-x')E.famNote=null;
+  else if(a==='logout'){try{localStorage.removeItem('gr_profile_v1')}catch(err){}location.reload();return}
+  else E.act(a);
+  dirty=true;
+});
+$('fab').onclick=()=>$('sheet').classList.add('show');
+$('closeSheet').onclick=()=>$('sheet').classList.remove('show');
+$('sleepBtn').onclick=()=>{if(!E)return;E.asleep=!E.asleep;E.addLog('info',E.asleep?first()+' نامت':first()+' استيقظت','');if(E.alarm&&E.asleep)E.alarm.fam=true;dirty=true};
+$('snd').onclick=()=>{if(sndOn){sndOn=false;setCfgUI()}else unlock()};
+$('wake').onclick=async()=>{try{await navigator.wakeLock.request('screen');$('wake').textContent='الشاشة ستبقى مضاءة';$('wake').classList.add('on')}catch(err){$('wake').textContent='غير متاح هنا'}};
+addEventListener('resize',()=>{dirty=true});
+document.addEventListener('visibilitychange',()=>{lastReal=performance.now();if(!document.hidden)keepAwake();if(E&&!document.hidden){E.advance(Date.now()>E.simMs&&CFG.speed===1?Date.now():E.simMs);dirty=true}});
+
+document.addEventListener('pointerdown',()=>{if(!ac&&E)unlock()},{once:true});
+PROF=loadProf();
+if(PROF&&PROF.name){$('ob').hidden=true;startApp()}else obRender();
+setInterval(frame,250);
+}
+</script>
+</body>
+</html>
